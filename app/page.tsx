@@ -215,6 +215,8 @@ export default function PocketQApp() {
   const [txType, setTxType] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE');
   const [txAmount, setTxAmount] = useState('');
   const [txCategory, setTxCategory] = useState('');
+  const [isCreatingNewCategory, setIsCreatingNewCategory] = useState(false);
+  const [customCategories, setCustomCategories] = useState<string[]>([]);
   const [txNote, setTxNote] = useState('');
   const [txWalletId, setTxWalletId] = useState('');
   const [txTargetWalletId, setTxTargetWalletId] = useState('');
@@ -287,11 +289,7 @@ export default function PocketQApp() {
           setDraftCrazyLimit(String(sCrazy));
         }
       if (json.wallets?.length > 0) {
-        setTxWalletId((prev) => prev || json.wallets[0].id);
         setSplitWalletId((prev) => prev || json.wallets[0].id);
-        if (json.wallets.length > 1) {
-          setTxTargetWalletId((prev) => prev || json.wallets[1].id);
-        }
       }
     } catch (err) {
       console.error(err);
@@ -378,10 +376,18 @@ export default function PocketQApp() {
   const handleTransactionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericAmount = Number(txAmount);
+    const trimmedCategory = txCategory.trim();
     if (!numericAmount || numericAmount <= 0 || !txWalletId) return;
+    if (txType !== 'TRANSFER' && !trimmedCategory) return;
+    if (txType === 'TRANSFER' && !txTargetWalletId) return;
 
     const capturedType = txType;
-    const capturedCategory = capturedType === 'TRANSFER' ? 'Wallet Transfer' : txCategory;
+    const capturedCategory = capturedType === 'TRANSFER' ? 'Wallet Transfer' : trimmedCategory;
+    if (capturedType !== 'TRANSFER' && trimmedCategory) {
+      setCustomCategories((prev) =>
+        prev.some((c) => c.toLowerCase() === trimmedCategory.toLowerCase()) ? prev : [...prev, trimmedCategory]
+      );
+    }
     const capturedNote = txNote;
     const capturedWalletId = txWalletId;
     const capturedTargetWalletId = capturedType === 'TRANSFER' ? txTargetWalletId : null;
@@ -797,7 +803,7 @@ export default function PocketQApp() {
       <AppHeader
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode(!darkMode)}
-        onAddEntry={() => setActiveModal('TRANSACTION')}
+        onAddEntry={() => { setTxWalletId(''); setTxTargetWalletId(''); setTxCategory(''); setIsCreatingNewCategory(false); setActiveModal('TRANSACTION'); }}
       />
 
       <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
@@ -1949,10 +1955,14 @@ export default function PocketQApp() {
                   {txType === 'TRANSFER' ? 'From Wallet' : 'Wallet'}
                 </label>
                 <select
+                  required
                   value={txWalletId}
                   onChange={(e) => setTxWalletId(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
                 >
+                  <option value="" disabled className="text-[#001A23]">
+                    Select Wallet
+                  </option>
                   {data.wallets.map((w) => (
                     <option key={w.id} value={w.id} className="text-[#001A23]">
                       {w.name} ({formatBDT(w.balance)})
@@ -1965,10 +1975,14 @@ export default function PocketQApp() {
                 <div>
                   <label className="text-xs font-semibold block mb-1">To Wallet</label>
                   <select
+                    required
                     value={txTargetWalletId}
                     onChange={(e) => setTxTargetWalletId(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
                   >
+                    <option value="" disabled className="text-[#001A23]">
+                      Select Wallet
+                    </option>
                     {data.wallets.map((w) => (
                       <option key={w.id} value={w.id} className="text-[#001A23]">
                         {w.name} ({formatBDT(w.balance)})
@@ -1978,15 +1992,73 @@ export default function PocketQApp() {
                 </div>
               ) : (
                 <div>
-                  <label className="text-xs font-semibold block mb-1">Category</label>
-                  <input
-                    type="text"
-                    required
-                    value={txCategory}
-                    onChange={(e) => setTxCategory(e.target.value)}
-                    placeholder={txType === "INCOME" ? "e.g. Salary, Freelance, Allowance" : "e.g. Food, Transport, Groceries"}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold">Category</label>
+                    {isCreatingNewCategory && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCreatingNewCategory(false);
+                          setTxCategory('');
+                        }}
+                        className="text-[11px] font-semibold text-[#156d3d] dark:text-[#3EE895] underline cursor-pointer"
+                      >
+                        Choose saved category
+                      </button>
+                    )}
+                  </div>
+                  {(() => {
+                    const savedCategories = Array.from(
+                      new Set([
+                        ...data.transactions
+                          .filter((t) => t.type === txType && t.category && t.category !== 'Wallet Transfer')
+                          .map((t) => t.category.trim()),
+                        ...customCategories,
+                      ])
+                    ).filter(Boolean);
+
+                    if (isCreatingNewCategory || savedCategories.length === 0) {
+                      return (
+                        <input
+                          type="text"
+                          required
+                          autoFocus={isCreatingNewCategory}
+                          value={txCategory}
+                          onChange={(e) => setTxCategory(e.target.value)}
+                          placeholder={txType === "INCOME" ? "New category (e.g. Salary, Freelance)" : "New category (e.g. Food, Transport)"}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
+                        />
+                      );
+                    }
+
+                    return (
+                      <select
+                        required
+                        value={txCategory}
+                        onChange={(e) => {
+                          if (e.target.value === '__NEW__') {
+                            setIsCreatingNewCategory(true);
+                            setTxCategory('');
+                          } else {
+                            setTxCategory(e.target.value);
+                          }
+                        }}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
+                      >
+                        <option value="" disabled className="text-[#001A23]">
+                          Select Category
+                        </option>
+                        {savedCategories.map((cat) => (
+                          <option key={cat} value={cat} className="text-[#001A23]">
+                            {cat}
+                          </option>
+                        ))}
+                        <option value="__NEW__" className="font-bold text-[#156d3d]">
+                          + Create new category...
+                        </option>
+                      </select>
+                    );
+                  })()}
                 </div>
               )}
 
