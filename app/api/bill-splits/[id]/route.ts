@@ -122,7 +122,7 @@ export async function PATCH(
             data: {
               type: 'EXPENSE',
               amount: paymentAmount,
-              category: 'Shared Bills',
+              category: 'Food',
               note:
                 note ||
                 `Paid ${settlement.toParticipant.name} for ${bill.title}`,

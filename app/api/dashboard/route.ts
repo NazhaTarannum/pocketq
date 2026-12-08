@@ -123,22 +123,35 @@ export async function GET() {
       return sum + pending;
     }, 0);
 
+    const NON_SPENDING_LOAN_CATEGORIES = new Set([
+      'money lent',
+      'loan repayment',
+      'loan repaid',
+      'loan repaid to me',
+      'loan received',
+      'debt repayment',
+    ]);
+    const isRealExpense = (t: { type: string; category: string }) =>
+      t.type === 'EXPENSE' && !NON_SPENDING_LOAN_CATEGORIES.has((t.category || '').trim().toLowerCase());
+    const isRealIncome = (t: { type: string; category: string }) =>
+      t.type === 'INCOME' && !NON_SPENDING_LOAN_CATEGORIES.has((t.category || '').trim().toLowerCase());
+
     // Real Cash Flow Metrics (30-day, 90-day & yearly)
     const tx30 = yearTx.filter((t) => new Date(t.date) >= thirtyDaysAgo);
     const recent90Tx = yearTx.filter((t) => new Date(t.date) >= ninetyDaysAgo);
 
     const monthlyIncome = tx30
-      .filter((t) => t.type === 'INCOME')
+      .filter(isRealIncome)
       .reduce((sum, t) => sum + t.amount, 0);
     const monthlyExpenses = tx30
-      .filter((t) => t.type === 'EXPENSE')
+      .filter(isRealExpense)
       .reduce((sum, t) => sum + t.amount, 0);
 
     const total90Income = recent90Tx
-      .filter((t) => t.type === 'INCOME')
+      .filter(isRealIncome)
       .reduce((sum, t) => sum + t.amount, 0);
     const total90Expenses = recent90Tx
-      .filter((t) => t.type === 'EXPENSE')
+      .filter(isRealExpense)
       .reduce((sum, t) => sum + t.amount, 0);
 
     const pendingExpectedIncome30 = expectedIncomes
@@ -179,7 +192,7 @@ export async function GET() {
 
     const enrichedBudgets = budgets.map((b) => {
       const spent = tx30
-        .filter((t) => t.type === 'EXPENSE' && t.category.toLowerCase() === b.category.toLowerCase())
+        .filter((t) => isRealExpense(t) && t.category.toLowerCase() === b.category.toLowerCase())
         .reduce((sum, t) => sum + t.amount, 0);
 
       const adjustedLimit = b.isFlexible
@@ -491,16 +504,16 @@ export async function GET() {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const entry = monthlyReportMap.get(key);
       if (entry) {
-        if (tx.type === 'INCOME') entry.income += tx.amount;
-        if (tx.type === 'EXPENSE') entry.expense += tx.amount;
+        if (isRealIncome(tx)) entry.income += tx.amount;
+        if (isRealExpense(tx)) entry.expense += tx.amount;
       }
     }
     const monthlySeries = Array.from(monthlyReportMap.values());
     const yearlyIncome = yearTx
-      .filter((t) => t.type === 'INCOME')
+      .filter(isRealIncome)
       .reduce((sum, t) => sum + t.amount, 0);
     const yearlyExpenses = yearTx
-      .filter((t) => t.type === 'EXPENSE')
+      .filter(isRealExpense)
       .reduce((sum, t) => sum + t.amount, 0);
 
     // Financial Calendar Events (Obligation deadlines, Installments, Expected Incomes, Loan due dates, Recurring expenses)
@@ -1229,7 +1242,7 @@ export async function POST(request: Request) {
             });
             await prisma.transaction.create({
               data: {
-                type: 'EXPENSE',
+                type: 'LOAN_OUT',
                 amount: numPrincipal,
                 category: 'Money Lent',
                 note: `Lent to ${lender?.trim() || 'borrower'}: ${title.trim()}`,
@@ -1261,7 +1274,7 @@ export async function POST(request: Request) {
             });
             await prisma.transaction.create({
               data: {
-                type: 'INCOME',
+                type: 'LOAN_IN',
                 amount: numPrincipal,
                 category: 'Loan Received',
                 note: `Borrowed from ${lender?.trim() || 'lender'}: ${title.trim()}`,
@@ -1337,7 +1350,7 @@ export async function POST(request: Request) {
         });
         await prisma.transaction.create({
           data: {
-            type: isLent ? 'INCOME' : 'EXPENSE',
+            type: isLent ? 'LOAN_IN' : 'LOAN_OUT',
             amount: payAmt,
             category: isLent ? 'Loan Repaid to Me' : 'Loan Repayment',
             note: note?.trim()
@@ -1662,7 +1675,7 @@ export async function POST(request: Request) {
             data: {
               type: 'EXPENSE',
               amount: participant.finalOwed,
-              category: 'Split Paid',
+              category: 'Food',
               note: `Paid my split share for ${participant.billSplit.title}`,
               walletId: targetWallet.id,
             },

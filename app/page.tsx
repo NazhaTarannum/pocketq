@@ -2011,7 +2011,7 @@ export default function PocketQApp() {
                     const savedCategories = Array.from(
                       new Set([
                         ...data.transactions
-                          .filter((t) => t.type === txType && t.category && t.category !== 'Wallet Transfer')
+                          .filter((t) => t.type === txType && t.category && !['Wallet Transfer', 'Money Lent', 'Loan Repayment', 'Loan Repaid', 'Loan Repaid to Me', 'Loan Received', 'Debt Repayment', 'Shared Bills', 'Split Paid'].includes(t.category.trim()))
                           .map((t) => t.category.trim()),
                         ...customCategories,
                       ])

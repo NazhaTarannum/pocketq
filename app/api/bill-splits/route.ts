@@ -288,7 +288,7 @@ export async function POST(req: Request) {
             data: {
               type: 'EXPENSE',
               amount: myOwnShare,
-              category: 'Shared Bills',
+              category: 'Food',
               note: `${title} (My share of split bill)`,
               date: billDate,
               walletId: payerWalletId,
