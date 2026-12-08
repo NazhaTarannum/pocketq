@@ -734,8 +734,20 @@ export default function PocketQApp() {
 
   // Analytics & Cashflow Computations
   const categoryColors = ["#D52073", "#FFEF5C", "#B3EFB2", "#7A9E7E", "#E8F1F2", "#31493C"];
-  const expenseTxs = data.transactions.filter((t) => t.type === "EXPENSE");
-  const incomeTxs = data.transactions.filter((t) => t.type === "INCOME");
+  const NON_SPENDING_LOAN_CATS = new Set([
+    "money lent",
+    "loan repayment",
+    "loan repaid",
+    "loan repaid to me",
+    "loan received",
+    "debt repayment",
+  ]);
+  const expenseTxs = data.transactions.filter(
+    (t) => t.type === "EXPENSE" && !NON_SPENDING_LOAN_CATS.has((t.category || "").trim().toLowerCase())
+  );
+  const incomeTxs = data.transactions.filter(
+    (t) => t.type === "INCOME" && !NON_SPENDING_LOAN_CATS.has((t.category || "").trim().toLowerCase())
+  );
 
   const totalSpent = expenseTxs.reduce((sum, t) => sum + t.amount, 0);
   const totalIncome = incomeTxs.reduce((sum, t) => sum + t.amount, 0);
@@ -1638,7 +1650,7 @@ export default function PocketQApp() {
 
           {/* Cashflow & Wallet Distribution */}
           <div
-            className={`rounded-3xl p-5 border flex flex-col justify-between ${
+            className={`rounded-3xl p-5 border self-start ${
               darkMode
                 ? "bg-[#31493C]/25 border-[#31493C]"
                 : "bg-white border-[#7A9E7E]/25 shadow-sm"
