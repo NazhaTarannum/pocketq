@@ -241,7 +241,7 @@ export default function ReservedManagementPage() {
         reservedAmount: Number(obInitialReserved) || 0,
         dueDate: obDueDate || null,
         targetWalletId: obTargetWalletId || null,
-        category: 'OBLIGATION',
+        category: obTitle.trim(),
         notes: obNotes,
         installments: obInstallments,
       }),

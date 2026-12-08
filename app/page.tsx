@@ -226,7 +226,7 @@ export default function PocketQApp() {
   const [obAmount, setObAmount] = useState('');
   const [obInitialReserved, setObInitialReserved] = useState('');
   const [obDueDate, setObDueDate] = useState('');
-  const [obCategory, setObCategory] = useState('TUITION');
+  const [obCategory, setObCategory] = useState('');
   const [obNotes, setObNotes] = useState('');
   const [obInstallments, setObInstallments] = useState<Array<{ title: string; amount: string; dueDate: string }>>([]);
 
@@ -251,7 +251,8 @@ export default function PocketQApp() {
   const [savActionMode, setSavActionMode] = useState<'DEPOSIT' | 'WITHDRAW' | 'SPEND' | 'EDIT_BALANCE'>('DEPOSIT');
   const [savActionAmount, setSavActionAmount] = useState('');
   const [savActionWalletId, setSavActionWalletId] = useState('');
-  const [savActionCategory, setSavActionCategory] = useState('Shopping');
+  const [savActionCategory, setSavActionCategory] = useState('');
+  const [isCreatingSavCategory, setIsCreatingSavCategory] = useState(false);
   const [savActionNote, setSavActionNote] = useState('');
 
   // Bill Splitter Form State
@@ -495,7 +496,7 @@ export default function PocketQApp() {
         totalAmount: Number(obAmount),
         reservedAmount: Number(obInitialReserved) || 0,
         dueDate: obDueDate,
-        category: obCategory,
+        category: obTitle.trim(),
         notes: obNotes,
         installments: obInstallments,
       }),
@@ -2610,19 +2611,86 @@ export default function PocketQApp() {
 
               {savActionMode === 'SPEND' && (
                 <div>
-                  <label className="text-xs font-semibold block mb-1">Expense Category</label>
-                  <select
-                    value={savActionCategory}
-                    onChange={(e) => setSavActionCategory(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
-                  >
-                    <option value="Shopping" className="text-[#001A23]">Shopping</option>
-                    <option value="Travel" className="text-[#001A23]">Travel</option>
-                    <option value="Emergency" className="text-[#001A23]">Emergency</option>
-                    <option value="Education" className="text-[#001A23]">Education</option>
-                    <option value="Tech & Gadgets" className="text-[#001A23]">Tech & Gadgets</option>
-                    <option value="Food" className="text-[#001A23]">Food</option>
-                  </select>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold">Expense Category</label>
+                    {isCreatingSavCategory && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCreatingSavCategory(false);
+                          setSavActionCategory('');
+                        }}
+                        className="text-[11px] font-semibold text-[#156d3d] dark:text-[#3EE895] underline cursor-pointer"
+                      >
+                        Choose saved category
+                      </button>
+                    )}
+                  </div>
+                  {(() => {
+                    const excludedCats = new Set([
+                      'wallet transfer',
+                      'money lent',
+                      'loan repayment',
+                      'loan repaid',
+                      'loan repaid to me',
+                      'loan received',
+                      'debt repayment',
+                      'shared bills',
+                      'split paid',
+                      'tuition',
+                      'obligation',
+                    ]);
+                    const savedExpenseCats = Array.from(
+                      new Set([
+                        ...data.transactions
+                          .filter((t) => t.type === 'EXPENSE' && t.category && !excludedCats.has(t.category.trim().toLowerCase()))
+                          .map((t) => t.category.trim()),
+                        ...customCategories,
+                      ])
+                    ).filter(Boolean);
+
+                    if (isCreatingSavCategory || savedExpenseCats.length === 0) {
+                      return (
+                        <input
+                          type="text"
+                          required
+                          autoFocus={isCreatingSavCategory}
+                          value={savActionCategory}
+                          onChange={(e) => setSavActionCategory(e.target.value)}
+                          placeholder="Enter spending category (e.g. Food, Furniture)"
+                          className="w-full px-3.5 py-2 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
+                        />
+                      );
+                    }
+
+                    return (
+                      <select
+                        required
+                        value={savActionCategory}
+                        onChange={(e) => {
+                          if (e.target.value === '__NEW__') {
+                            setIsCreatingSavCategory(true);
+                            setSavActionCategory('');
+                          } else {
+                            setSavActionCategory(e.target.value);
+                          }
+                        }}
+                        className="w-full px-3.5 py-2 rounded-xl border border-[#7A9E7E]/30 bg-transparent text-sm outline-none"
+                      >
+                        <option value="" disabled className="text-[#001A23]">
+                          Select Category
+                        </option>
+                        {savedExpenseCats.map((cat) => (
+                          <option key={cat} value={cat} className="text-[#001A23]">
+                            {cat}
+                          </option>
+                        ))}
+                        <option value="__NEW__" className="font-bold text-[#156d3d]">
+                          + Create new category...
+                        </option>
+                      </select>
+                    );
+                  })()}
                 </div>
               )}
 
