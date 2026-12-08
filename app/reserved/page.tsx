@@ -114,6 +114,8 @@ interface DashboardData {
     expectedMonthlyExpenses: number;
   };
   wallets: WalletItem[];
+  transactions?: Array<{ type: string; category?: string | null }>;
+  customCategories?: Array<{ name: string }>;
   obligations: ObligationItem[];
   savingsGoals: SavingsGoalItem[];
 }
@@ -167,6 +169,7 @@ export default function ReservedManagementPage() {
   const [obDueDate, setObDueDate] = useState('');
   const [obTargetWalletId, setObTargetWalletId] = useState('');
   const [obNotes, setObNotes] = useState('');
+  const [obExcludeFromSpending, setObExcludeFromSpending] = useState(false);
   const [obInstallments, setObInstallments] = useState<
     Array<{ title: string; amount: string; dueDate: string }>
   >([]);
@@ -196,7 +199,8 @@ export default function ReservedManagementPage() {
   >('DEPOSIT');
   const [savActionAmount, setSavActionAmount] = useState('');
   const [savActionWalletId, setSavActionWalletId] = useState('');
-  const [savActionCategory, setSavActionCategory] = useState('Shopping');
+  const [savActionCategory, setSavActionCategory] = useState('');
+  const [isCreatingSavCategory, setIsCreatingSavCategory] = useState(false);
   const [savActionNote, setSavActionNote] = useState('');
 
   const currencySymbol = data?.settings?.currencySymbol || '৳';
@@ -241,7 +245,7 @@ export default function ReservedManagementPage() {
         reservedAmount: Number(obInitialReserved) || 0,
         dueDate: obDueDate || null,
         targetWalletId: obTargetWalletId || null,
-        category: obTitle.trim(),
+        category: obExcludeFromSpending ? 'SAVINGS_POOL' : obTitle.trim(),
         notes: obNotes,
         installments: obInstallments,
       }),
@@ -252,6 +256,7 @@ export default function ReservedManagementPage() {
     setObDueDate('');
     setObTargetWalletId('');
     setObNotes('');
+    setObExcludeFromSpending(false);
     setObInstallments([]);
     setSubmitting(false);
     setActiveModal(null);
@@ -937,6 +942,16 @@ export default function ReservedManagementPage() {
                 </div>
               </div>
 
+              <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={obExcludeFromSpending}
+                  onChange={(e) => setObExcludeFromSpending(e.target.checked)}
+                  className="rounded accent-[#31493C]"
+                />
+                <span>Savings pool / rotational deposit (exclude from Spending charts)</span>
+              </label>
+
               {/* Optional Installment Schedule */}
               <div className="pt-1">
                 <div className="flex items-center justify-between mb-1.5">
@@ -1328,14 +1343,32 @@ export default function ReservedManagementPage() {
                 : 'bg-white border-[#7A9E7E]/30 text-[#001A23]'
             }`}
           >
-            <h3 className="text-lg font-extrabold mb-1">
-              {savActionMode === 'DEPOSIT'
-                ? `Add Money to ${selectedSavings.name}`
-                : savActionMode === 'WITHDRAW'
-                ? `Withdraw from ${selectedSavings.name}`
-                : `Edit Balance: ${selectedSavings.name}`}
-            </h3>
+            <h3 className="text-lg font-extrabold mb-1">{selectedSavings.name}</h3>
+            <p className="text-xs opacity-75 mb-3">
+              Current Saved Balance: <strong>{formatBDT(selectedSavings.currentBalance)}</strong>
+            </p>
             <form onSubmit={handleSavingsActionSubmit} className="space-y-3 mt-3">
+              <div className="grid grid-cols-2 gap-1.5">
+                {[
+                  { id: 'DEPOSIT', label: '+ Add Money' },
+                  { id: 'WITHDRAW', label: 'Move to Wallet' },
+                  { id: 'SPEND', label: 'Spend from Savings' },
+                  { id: 'EDIT_BALANCE', label: 'Edit Balance' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setSavActionMode(m.id as 'DEPOSIT' | 'WITHDRAW' | 'SPEND' | 'EDIT_BALANCE')}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border cursor-pointer transition ${
+                      savActionMode === m.id
+                        ? 'bg-[#B3EFB2] text-[#001A23] border-[#B3EFB2]'
+                        : 'border-[#7A9E7E]/30 opacity-80'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
               <div>
                 <label className="text-xs font-semibold block mb-1">Amount ({currencySymbol})</label>
                 <input
@@ -1347,7 +1380,7 @@ export default function ReservedManagementPage() {
                   className="w-full rounded-xl px-3 py-2 text-sm border border-[#7A9E7E]/30 bg-transparent outline-none"
                 />
               </div>
-              {savActionMode !== 'EDIT_BALANCE' && (
+              {(savActionMode === 'DEPOSIT' || savActionMode === 'WITHDRAW') && (
                 <div>
                   <label className="text-xs font-semibold block mb-1">Reference Wallet</label>
                   <select
@@ -1356,11 +1389,97 @@ export default function ReservedManagementPage() {
                     className="w-full rounded-xl px-3 py-2 text-sm border border-[#7A9E7E]/30 bg-transparent outline-none"
                   >
                     {data.wallets.map((w) => (
-                      <option key={w.id} value={w.id}>
+                      <option key={w.id} value={w.id} className="text-[#001A23]">
                         {w.name} ({formatBDT(w.balance)})
                       </option>
                     ))}
                   </select>
+                </div>
+              )}
+              {savActionMode === 'SPEND' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-semibold">Expense Category</label>
+                    {isCreatingSavCategory && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsCreatingSavCategory(false);
+                          setSavActionCategory('');
+                        }}
+                        className="text-[11px] font-semibold text-[#156d3d] dark:text-[#3EE895] underline cursor-pointer"
+                      >
+                        Choose saved category
+                      </button>
+                    )}
+                  </div>
+                  {(() => {
+                    const excludedCats = new Set([
+                      'wallet transfer',
+                      'money lent',
+                      'loan repayment',
+                      'loan repaid',
+                      'loan repaid to me',
+                      'loan received',
+                      'debt repayment',
+                      'shared bills',
+                      'split paid',
+                      'tuition',
+                      'obligation',
+                    ]);
+                    const savedExpenseCats: string[] = Array.from(
+                      new Set<string>([
+                        ...(data.transactions || [])
+                          .filter((t) => t.type === 'EXPENSE' && t.category && !excludedCats.has(t.category.trim().toLowerCase()))
+                          .map((t) => (t.category || '').trim()),
+                        ...(data.customCategories || [])
+                          .filter((c) => c.name && !excludedCats.has(c.name.trim().toLowerCase()))
+                          .map((c) => c.name.trim()),
+                      ])
+                    ).filter(Boolean);
+
+                    if (isCreatingSavCategory || savedExpenseCats.length === 0) {
+                      return (
+                        <input
+                          type="text"
+                          required
+                          autoFocus={isCreatingSavCategory}
+                          value={savActionCategory}
+                          onChange={(e) => setSavActionCategory(e.target.value)}
+                          placeholder="Enter spending category (e.g. Food, Furniture)"
+                          className="w-full rounded-xl px-3 py-2 text-sm border border-[#7A9E7E]/30 bg-transparent outline-none"
+                        />
+                      );
+                    }
+
+                    return (
+                      <select
+                        required
+                        value={savActionCategory}
+                        onChange={(e) => {
+                          if (e.target.value === '__NEW__') {
+                            setIsCreatingSavCategory(true);
+                            setSavActionCategory('');
+                          } else {
+                            setSavActionCategory(e.target.value);
+                          }
+                        }}
+                        className="w-full rounded-xl px-3 py-2 text-sm border border-[#7A9E7E]/30 bg-transparent outline-none"
+                      >
+                        <option value="" disabled className="text-[#001A23]">
+                          Select Category
+                        </option>
+                        {savedExpenseCats.map((cat) => (
+                          <option key={cat} value={cat} className="text-[#001A23]">
+                            {cat}
+                          </option>
+                        ))}
+                        <option value="__NEW__" className="font-bold text-[#156d3d]">
+                          + Create new category...
+                        </option>
+                      </select>
+                    );
+                  })()}
                 </div>
               )}
               <div>

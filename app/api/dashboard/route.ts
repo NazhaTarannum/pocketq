@@ -135,35 +135,6 @@ export async function GET() {
     const isRealIncome = (t: { type: string; category: string }) =>
       t.type === 'INCOME' && !NON_SPENDING_LOAN_CATEGORIES.has((t.category || '').trim().toLowerCase());
 
-    // Clean up legacy split-bill categories ('Shared Bills'/'Split Paid' -> 'Food') and generic obligation categories ('TUITION'/'OBLIGATION' -> obligation title)
-    const legacySplitIds = yearTx
-      .filter((t) => t.type === 'EXPENSE' && ['shared bills', 'split paid'].includes((t.category || '').trim().toLowerCase()))
-      .map((t) => t.id);
-    if (legacySplitIds.length > 0) {
-      await prisma.transaction.updateMany({
-        where: { id: { in: legacySplitIds } },
-        data: { category: 'Food' },
-      });
-      for (const t of yearTx) {
-        if (legacySplitIds.includes(t.id)) t.category = 'Food';
-      }
-    }
-
-    for (const t of yearTx) {
-      if (t.type === 'EXPENSE' && ['tuition', 'obligation', 'obligation payment'].includes((t.category || '').trim().toLowerCase())) {
-        const noteStr = (t.note || '').trim();
-        const match = noteStr.match(/^Paid\s+(.+?)(?:\s*\(|\s*—|$)/i);
-        if (match && match[1]) {
-          const cleanTitle = match[1].trim();
-          await prisma.transaction.update({
-            where: { id: t.id },
-            data: { category: cleanTitle },
-          });
-          t.category = cleanTitle;
-        }
-      }
-    }
-
     // Real Cash Flow Metrics (30-day, 90-day & yearly)
     const tx30 = yearTx.filter((t) => new Date(t.date) >= thirtyDaysAgo);
     const recent90Tx = yearTx.filter((t) => new Date(t.date) >= ninetyDaysAgo);
