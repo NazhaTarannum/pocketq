@@ -196,6 +196,7 @@ export default function PocketQApp() {
   const [walletBalance, setWalletBalance] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [hoveredCategory, setHoveredCategory] = useState<string | null>(null);
+  const [showAllRecentTx, setShowAllRecentTx] = useState(false);
 
   // Active Modal
   const [activeModal, setActiveModal] = useState<
@@ -756,7 +757,7 @@ export default function PocketQApp() {
 
   const categoryMap: Record<string, number> = {};
   expenseTxs.forEach((t) => {
-    const cat = t.category || "Other";
+    const cat = (t.category || "Other").trim() || "Other";
     categoryMap[cat] = (categoryMap[cat] || 0) + t.amount;
   });
 
@@ -1864,9 +1865,25 @@ export default function PocketQApp() {
                 : 'bg-white border-[#7A9E7E]/25 shadow-sm'
             }`}
           >
-            <h2 className="font-bold text-base mb-4">Recent Activity</h2>
-            <div className="space-y-2.5">
-              {data.transactions.map((tx) => (
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-bold text-base">
+                {showAllRecentTx ? 'All Transaction History' : 'Recent Activity (Last 30 Days)'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowAllRecentTx((v) => !v)}
+                className="text-xs font-semibold text-[#156d3d] dark:text-[#3EE895] underline cursor-pointer"
+              >
+                {showAllRecentTx ? 'Show Last 30 Days' : `Show All History (${data.transactions.length})`}
+              </button>
+            </div>
+            <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+              {(showAllRecentTx
+                ? data.transactions
+                : data.transactions.filter(
+                    (tx) => !nowMs || nowMs - new Date(tx.date).getTime() <= 30 * 24 * 60 * 60 * 1000
+                  )
+              ).map((tx) => (
                 <div
                   key={tx.id}
                   className={`flex items-center justify-between p-3 rounded-2xl border ${

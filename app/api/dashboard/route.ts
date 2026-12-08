@@ -42,7 +42,6 @@ export async function GET() {
         where: { wallet: { userId } },
         include: { wallet: true, targetWallet: true },
         orderBy: { date: 'desc' },
-        take: 40,
       }),
       prisma.transaction.findMany({
         where: { wallet: { userId }, date: { gte: oneYearAgo } },
