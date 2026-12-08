@@ -946,7 +946,7 @@ export async function POST(request: Request) {
           totalAmount: numTotal,
           reservedAmount: numReserved,
           dueDate: dueDate ? new Date(`${String(dueDate).slice(0, 10)}T00:00:00.000Z`) : null,
-          category: (category && !['TUITION', 'OBLIGATION'].includes(category.trim().toUpperCase()) ? category.trim() : title.trim()),
+          category: category === 'SAVINGS_POOL' ? 'SAVINGS_POOL' : title.trim(),
           targetWalletId: targetWalletId || null,
           notes: notes?.trim() || null,
           installments:
@@ -1061,11 +1061,12 @@ export async function POST(request: Request) {
           data: { balance: { decrement: payAmt } },
         });
 
+        const isPoolOrNonSpending = (ob.category || '').trim().toUpperCase() === 'SAVINGS_POOL';
         await prisma.transaction.create({
           data: {
-            type: 'EXPENSE',
+            type: isPoolOrNonSpending ? 'SAVINGS_POOL' : 'EXPENSE',
             amount: payAmt,
-            category: ob.title.trim() || ob.category || 'Obligation Payment',
+            category: ob.title.trim() || 'Obligation Payment',
             note: note?.trim()
               ? `${ob.title}${installmentLabel} — ${note.trim()}`
               : `Paid ${ob.title}${installmentLabel}`,
